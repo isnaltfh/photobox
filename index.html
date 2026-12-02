@@ -5,8 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Photobox ✨ Cekrek!</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500;1,600&family=Montserrat:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;600;700&family=Pacifico&family=Baloo+2:wght@600;800&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="./style.css" />
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500;1,600&family=Montserrat:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;600;700&family=Pacifico&family=Baloo+2:wght@600;800&family=Gaegu:wght@400;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="style.css" />
+<link rel="stylesheet" href="css/editor.css" />
 </head>
 <body>
 <header>
@@ -133,6 +134,7 @@
     <div class="status" id="status">Siap! Atur dulu, lalu tekan Mulai Foto.</div>
     <div class="progress" id="progress"><div></div></div>
     <div class="actions">
+      <button class="btn btn-deco wide" id="btn-decorate" disabled>✨ Dekorasi <small>stiker · coretan · teks</small></button>
       <button class="btn btn-main wide" id="btn-png" disabled>⬇️ Download PNG</button>
       <button class="btn btn-gif" id="btn-gif-slide" disabled title="Foto berganti satu per satu">🎞️ GIF Slideshow</button>
       <button class="btn btn-gif" id="btn-gif-live" disabled title="Semua foto bergerak di dalam frame">✨ GIF Live</button>
@@ -143,8 +145,89 @@
   </section>
 </div>
 
+<!-- ===== EDITOR DEKORASI (logika di js/editor.js, gaya di css/editor.css) ===== -->
+<div class="deco-modal" id="deco" hidden>
+  <div class="deco-top">
+    <button class="dbtn" id="deco-cancel" type="button">✕ Batal</button>
+    <strong class="deco-title">Dekorasi <span>♡</span></strong>
+    <div class="deco-hist">
+      <button class="dbtn icon" id="deco-undo" type="button" title="Undo (Ctrl+Z)">↶</button>
+      <button class="dbtn icon" id="deco-redo" type="button" title="Redo (Ctrl+Y)">↷</button>
+    </div>
+    <button class="dbtn dark" id="deco-done" type="button">Selesai ✓</button>
+  </div>
+
+  <div class="deco-body">
+    <div class="deco-stage" id="deco-stage"><canvas id="deco-canvas"></canvas></div>
+
+    <div class="deco-panel">
+      <nav class="deco-tabs" id="deco-tabs">
+        <button type="button" data-tab="stickers" class="on">✨ Stiker</button>
+        <button type="button" data-tab="draw">🖍️ Coret</button>
+        <button type="button" data-tab="text">Aa Teks</button>
+        <button type="button" data-tab="mine">📁 Stiker Saya</button>
+      </nav>
+
+      <section class="deco-pane on" id="pane-stickers">
+        <div class="cat-row" id="sticker-cats"></div>
+        <div class="sticker-grid" id="sticker-grid"></div>
+        <p class="dhint">Ketuk stiker untuk menambahkan. Geser untuk memindahkan, tarik tombol ↻ di pojok untuk ubah ukuran &amp; putar. Di HP bisa juga pakai dua jari.</p>
+      </section>
+
+      <section class="deco-pane" id="pane-draw">
+        <div class="tool-row" id="draw-tools"></div>
+        <span class="dlabel">Warna</span>
+        <div class="swatches" id="draw-colors"></div>
+        <label class="dlabel">Ketebalan <input type="range" id="draw-size" min="0.4" max="3" step="0.1" value="1" /></label>
+        <button class="dbtn wide" id="draw-clear" type="button">🧹 Hapus semua coretan</button>
+        <p class="dhint">Coret langsung di foto dengan mouse atau jari. Penghapus hanya menghapus coretan, fotonya aman.</p>
+      </section>
+
+      <section class="deco-pane" id="pane-text">
+        <label class="dlabel">Tulisan <input type="text" id="txt-input" maxlength="40" value="our little memories" /></label>
+        <label class="dlabel">Font
+          <select id="txt-font">
+            <option value="gaegu">Tulisan tangan</option>
+            <option value="round">Bulat imut</option>
+            <option value="script">Script</option>
+            <option value="serif">Elegan</option>
+            <option value="sans">Modern</option>
+          </select>
+        </label>
+        <span class="dlabel">Warna</span>
+        <div class="swatches" id="txt-colors"></div>
+        <div class="drow">
+          <label class="dlabel">Ukuran <input type="range" id="txt-size" min="0.3" max="2.5" step="0.05" value="1" /></label>
+          <label class="dlabel">Transparansi <input type="range" id="txt-opacity" min="0.3" max="1" step="0.05" value="1" /></label>
+        </div>
+        <label class="dcheck"><input type="checkbox" id="txt-outline" checked /> Garis putih di tepi huruf</label>
+        <button class="dbtn dark wide" id="txt-add" type="button">＋ Tambah teks</button>
+        <p class="dhint">Ketuk teks di foto untuk memilihnya, lalu ubah isi, font, atau warnanya di sini.</p>
+      </section>
+
+      <section class="deco-pane" id="pane-mine">
+        <button class="dbtn dark wide" id="mine-upload" type="button">⬆️ Upload stiker (PNG)</button>
+        <input type="file" id="mine-file" accept="image/png,image/webp,image/*" multiple hidden />
+        <div class="sticker-grid mine" id="mine-grid"></div>
+        <p class="dhint">Paling bagus pakai PNG dengan latar transparan. Stiker tersimpan di browser ini dan bisa dipakai lagi kapan saja.</p>
+      </section>
+
+      <div class="sel-bar" id="sel-bar" hidden>
+        <span>Terpilih:</span>
+        <button type="button" id="sel-front">⬆ Depan</button>
+        <button type="button" id="sel-dup">⧉ Duplikat</button>
+        <button type="button" id="sel-del">🗑 Hapus</button>
+      </div>
+      <button class="dbtn ghost wide" id="deco-reset" type="button">Reset semua dekorasi</button>
+    </div>
+  </div>
+</div>
+
 <div id="print-area"><img id="print-img" alt="" /></div>
 
-<script src="./script.js"></script>
+<script src="script.js"></script>
+<script src="js/stickers.js"></script>
+<script src="js/drawing.js"></script>
+<script src="js/editor.js"></script>
 </body>
 </html>

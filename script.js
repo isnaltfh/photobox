@@ -1,4 +1,3 @@
-
 /* =========================================================
    DATA: LAYOUT, FILTER, FRAME
    ========================================================= */
@@ -537,7 +536,8 @@ function drawCaption(ctx, L, fr) {
 }
 
 // Menyusun satu gambar utuh. getSrc(i) → canvas | 'live' | null
-function compose(canvas, L, scale, getSrc, activeIndex = -1) {
+// opts.noDeco = true → tanpa dekorasi (dipakai editor sebagai gambar dasar)
+function compose(canvas, L, scale, getSrc, activeIndex = -1, opts = {}) {
   const fr = FRAMES[st.frame], f = FILTERS[st.filter];
   canvas.width = Math.round(L.w * scale);
   canvas.height = Math.round(L.h * scale);
@@ -557,6 +557,8 @@ function compose(canvas, L, scale, getSrc, activeIndex = -1) {
   });
   drawOrnaments(ctx, L, fr, rects);
   drawCaption(ctx, L, fr);
+  // dekorasi (stiker, coretan, teks) dari js/editor.js — hanya untuk layout hasil foto
+  if (!opts.noDeco && window.Deco && st.phase === 'done' && L === LAYOUTS[st.layout]) Deco.draw(ctx, L, scale);
   return canvas;
 }
 
@@ -731,7 +733,8 @@ async function runSession() {
   st.shots = []; st.bursts = [];
   st.seed = Math.floor(Math.random() * 100000) + 1;
   st.phase = 'shooting';
-  ['btn-png', 'btn-gif-slide', 'btn-gif-live', 'btn-print', 'btn-retake'].forEach((id) => ($(id).disabled = true));
+  if (window.Deco) Deco.reset();
+  ['btn-png', 'btn-gif-slide', 'btn-gif-live', 'btn-print', 'btn-retake', 'btn-decorate'].forEach((id) => ($(id).disabled = true));
   placePreview();
   setLocked(true);
   $('btn-start').textContent = '⏳ Sedang memotret…';
@@ -777,17 +780,18 @@ async function runSession() {
   placePreview();
   $('btn-start').textContent = '📸 Foto Lagi';
   if (mobileMQ.matches) setTimeout(() => $('preview-card').scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
-  $('status').textContent = '🎉 Jadi! Masih bisa ganti frame, filter & tulisan.';
-  ['btn-png', 'btn-gif-slide', 'btn-gif-live', 'btn-print', 'btn-retake'].forEach((id) => ($(id).disabled = false));
+  $('status').textContent = '🎉 Jadi! Hias dulu dengan ✨ Dekorasi, atau langsung download.';
+  ['btn-png', 'btn-gif-slide', 'btn-gif-live', 'btn-print', 'btn-retake', 'btn-decorate'].forEach((id) => ($(id).disabled = false));
   beep(660, 0.1); setTimeout(() => beep(990, 0.18), 110);
 }
 
 function resetSession() {
   st.shots = []; st.bursts = []; st.phase = 'idle';
+  if (window.Deco) Deco.reset();
   $('btn-start').textContent = '📸 Mulai Foto';
   placePreview();
   if (mobileMQ.matches) window.scrollTo({ top: 0, behavior: 'smooth' });
-  ['btn-png', 'btn-gif-slide', 'btn-gif-live', 'btn-print', 'btn-retake'].forEach((id) => ($(id).disabled = true));
+  ['btn-png', 'btn-gif-slide', 'btn-gif-live', 'btn-print', 'btn-retake', 'btn-decorate'].forEach((id) => ($(id).disabled = true));
   $('status').textContent = 'Siap! Atur dulu, lalu tekan Mulai Foto.';
 }
 
@@ -810,9 +814,10 @@ class ByteWriter {
 }
 
 // Palet 256 warna dengan median cut dari histogram 15-bit
+// (bobot pop^0.3 → warna kecil seperti stiker tetap dapat tempat di palet)
 function buildPalette(hist) {
   const colors = [];
-  for (let k = 0; k < 32768; k++) if (hist[k]) colors.push({ r: (k >> 10) & 31, g: (k >> 5) & 31, b: k & 31, c: hist[k] });
+  for (let k = 0; k < 32768; k++) if (hist[k]) colors.push({ r: (k >> 10) & 31, g: (k >> 5) & 31, b: k & 31, c: Math.sqrt(hist[k]) }); // akar → warna dominan tidak menelan warna kecil
   const boxes = [colors];
   const range = (box, ch) => { let lo = 31, hi = 0; for (const c of box) { if (c[ch] < lo) lo = c[ch]; if (c[ch] > hi) hi = c[ch]; } return hi - lo; };
   while (boxes.length < 256) {
@@ -820,7 +825,7 @@ function buildPalette(hist) {
     boxes.forEach((box, i) => {
       if (box.length < 2) return;
       let pop = 0; for (const c of box) pop += c.c;
-      for (const ch of ['r', 'g', 'b']) { const s = range(box, ch) * Math.sqrt(pop); if (s > bestScore) { bestScore = s; best = i; bestCh = ch; } }
+      for (const ch of ['r', 'g', 'b']) { const s = range(box, ch) * Math.pow(pop, 0.3); if (s > bestScore) { bestScore = s; best = i; bestCh = ch; } }
     });
     if (best < 0) break;
     const box = boxes[best].sort((a, b) => a[bestCh] - b[bestCh]);
@@ -1059,6 +1064,7 @@ function buildChips() {
 
 $('mirror').onchange = applyLiveFilter;
 document.addEventListener('keydown', (e) => {
+  if (!$('deco').hidden) return; // editor dekorasi sedang terbuka
   if (e.code === 'Space' && document.activeElement.tagName !== 'INPUT' && st.phase !== 'shooting') {
     e.preventDefault();
     if (st.phase === 'done') resetSession();
